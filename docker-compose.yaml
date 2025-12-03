@@ -1,0 +1,212 @@
+version: '3.8'
+
+services:
+  # Bitwarden Password Manager
+  bitwarden:
+    image: vaultwarden/server:latest
+    container_name: bitwarden
+    restart: unless-stopped
+    ports:
+      - "8083:80"
+    volumes:
+      - ./bitwarden-data:/data
+    environment:
+      - WEBSOCKET_ENABLED=true
+      - SIGNUPS_ALLOWED=true
+      - ADMIN_TOKEN=your_admin_token_here
+
+  # Coolify - Self-hosting Platform
+  coolify:
+    image: coollabsio/coolify:latest
+    container_name: coolify
+    restart: unless-stopped
+    ports:
+      - "3002:3000"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./coolify-data:/data
+    environment:
+      - APP_ID=coolify
+      - APP_KEY=base64:your_app_key_here
+
+  # Coolify Database
+  coolify-db:
+    image: postgres:15-alpine
+    container_name: coolify-db
+    restart: unless-stopped
+    volumes:
+      - ./coolify-db-data:/var/lib/postgresql/data
+    environment:
+      - POSTGRES_USER=coolify
+      - POSTGRES_PASSWORD=coolify_password
+      - POSTGRES_DB=coolify
+
+  # Coolify Redis
+  coolify-redis:
+    image: redis:7-alpine
+    container_name: coolify-redis
+    restart: unless-stopped
+    volumes:
+      - ./coolify-redis-data:/data
+
+  # Grafana - Monitoring Dashboard
+  grafana:
+    image: grafana/grafana:latest
+    container_name: grafana
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./grafana-data:/var/lib/grafana
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+      - GF_USERS_ALLOW_SIGN_UP=false
+
+  # Nextcloud - File Storage
+  nextcloud:
+    image: nextcloud:latest
+    container_name: nextcloud
+    restart: unless-stopped
+    ports:
+      - "8082:80"
+    volumes:
+      - ./nextcloud-data:/var/www/html
+    environment:
+      - MYSQL_HOST=nextcloud-db
+      - MYSQL_DATABASE=nextcloud
+      - MYSQL_USER=nextcloud
+      - MYSQL_PASSWORD=nextcloud_password
+
+  # Nginx - Reverse Proxy
+  nginx:
+    image: nginx:alpine
+    container_name: nginx
+    restart: unless-stopped
+    ports:
+      - "8080:80"
+    volumes:
+      - ./nginx/conf.d:/etc/nginx/conf.d
+      - ./nginx/html:/usr/share/nginx/html
+
+  # Portainer - Docker Management UI
+  portainer:
+    image: portainer/portainer-ce:latest
+    container_name: portainer
+    restart: unless-stopped
+    ports:
+      - "9000:9000"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./portainer-data:/data
+
+  # Uptime Kuma - Uptime Monitoring
+  uptime-kuma:
+    image: louislam/uptime-kuma:1
+    container_name: uptime-kuma
+    restart: unless-stopped
+    ports:
+      - "3001:3001"
+    volumes:
+      - ./uptime-kuma-data:/app/data
+
+  # Traefik - Reverse Proxy/Load Balancer
+  traefik:
+    image: traefik:latest
+    container_name: root-traefik-1
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./traefik/traefik.yml:/traefik.yml
+      - ./traefik/acme.json:/acme.json
+    command:
+      - "--api.insecure=true"
+      - "--providers.docker=true"
+
+  # n8n - Workflow Automation
+  n8n:
+    image: n8nio/n8n:latest
+    container_name: root-n8n-1
+    restart: unless-stopped
+    ports:
+      - "5678:5678"
+    volumes:
+      - ./n8n-data:/home/node/.n8n
+    environment:
+      - N8N_BASIC_AUTH_ACTIVE=true
+      - N8N_BASIC_AUTH_USER=admin
+      - N8N_BASIC_AUTH_PASSWORD=admin
+
+  # Supabase Stack
+  supabase-db:
+    image: supabase/postgres:15.1.0.117
+    container_name: supabase-db
+    restart: unless-stopped
+    ports:
+      - "5432:5432"
+    volumes:
+      - ./supabase/db-data:/var/lib/postgresql/data
+    environment:
+      - POSTGRES_PASSWORD=your_super_secret_password
+      - POSTGRES_DB=postgres
+      - POSTGRES_USER=postgres
+
+  supabase-realtime:
+    image: supabase/realtime:v2.25.35
+    container_name: supabase-realtime
+    restart: unless-stopped
+    depends_on:
+      - supabase-db
+    environment:
+      - DB_HOST=supabase-db
+      - DB_PORT=5432
+      - DB_USER=postgres
+      - DB_PASSWORD=your_super_secret_password
+      - DB_NAME=postgres
+      - PORT=4000
+      - JWT_SECRET=your-super-secret-jwt-token-with-at-least-32-characters
+      - RLIMIT_NOFILE=4096
+      - SECRET_KEY_BASE=your-secret-key-base-at-least-64-characters-long
+
+  supabase-rest:
+    image: postgrest/postgrest:v11.2.0
+    container_name: supabase-rest
+    restart: unless-stopped
+    ports:
+      - "3005:3000"
+    depends_on:
+      - supabase-db
+    environment:
+      - PGRST_DB_URI=postgres://postgres:your_super_secret_password@supabase-db:5432/postgres
+      - PGRST_DB_SCHEMAS=public,storage
+      - PGRST_DB_ANON_ROLE=anon
+      - PGRST_JWT_SECRET=your-super-secret-jwt-token-with-at-least-32-characters
+
+  supabase-studio:
+    image: supabase/studio:20231123-64a766c
+    container_name: supabase-studio
+    restart: unless-stopped
+    ports:
+      - "3006:3000"
+    environment:
+      - SUPABASE_URL=http://localhost:3005
+      - SUPABASE_ANON_KEY=your_anon_key_here
+      - STUDIO_PG_META_URL=http://supabase-db:5432
+
+volumes:
+  bitwarden-data:
+  coolify-data:
+  coolify-db-data:
+  coolify-redis-data:
+  grafana-data:
+  nextcloud-data:
+  portainer-data:
+  uptime-kuma-data:
+  n8n-data:
+  supabase-db-data:
+
+networks:
+  default:
+    name: hostinger-network
